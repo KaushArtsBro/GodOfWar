@@ -1,0 +1,726 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Eclipse of the Ancients | AAA Mythological Experience</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Spectral:ital,wght@0,400;1,600&display=swap');
+
+        :root {
+            --gold: #d4af37;
+            --blood: #8e1a1a;
+            --frost: #a0d8ef;
+            --rage: #ff4500;
+            --ui-bg: rgba(5, 5, 5, 0.85);
+            --font-main: 'Spectral', serif;
+            --font-title: 'Cinzel', serif;
+        }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: #020202; color: #eee;
+            font-family: var(--font-main);
+            overflow: hidden; user-select: none;
+        }
+
+        canvas { display: block; cursor: none; }
+
+        /* UI SYSTEM */
+        #ui-root {
+            position: absolute; inset: 0;
+            pointer-events: none; z-index: 100;
+            display: flex; flex-direction: column;
+        }
+
+        .hidden { display: none !important; }
+
+        /* HUD - GOD OF WAR STYLE */
+        #hud { padding: 40px; flex: 1; position: relative; }
+
+        .player-vitals {
+            width: 350px;
+            filter: drop-shadow(0 0 15px rgba(0,0,0,0.9));
+        }
+
+        .bar-container {
+            margin-bottom: 12px;
+            position: relative;
+        }
+
+        .bar-label {
+            font-family: var(--font-title);
+            font-size: 0.65rem;
+            letter-spacing: 3px;
+            color: var(--gold);
+            text-transform: uppercase;
+            margin-bottom: 4px;
+            display: block;
+        }
+
+        .bar-bg {
+            height: 14px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            transform: skewX(-15deg);
+            overflow: hidden;
+            box-shadow: inset 0 0 5px #000;
+        }
+
+        .bar-fill {
+            height: 100%;
+            width: 100%;
+            transition: width 0.25s cubic-bezier(0.17, 0.84, 0.44, 1);
+        }
+
+        #health-fill { background: linear-gradient(90deg, #400, #911, #400); }
+        #rage-fill { background: linear-gradient(90deg, #c40, #f60, #c40); width: 0%; }
+        #rage-fill.charged { box-shadow: 0 0 20px var(--rage); animation: ragePulse 1s infinite; }
+
+        @keyframes ragePulse { 0% { opacity: 0.7; } 50% { opacity: 1; } 100% { opacity: 0.7; } }
+
+        /* COMBO & RUNES */
+        #combat-info {
+            position: absolute; top: 40px; right: 60px; text-align: right;
+        }
+
+        #combo-num {
+            font-family: var(--font-title);
+            font-size: 5rem;
+            font-weight: 700;
+            color: var(--gold);
+            line-height: 0.8;
+            font-style: italic;
+            text-shadow: 4px 4px 0px rgba(0,0,0,0.5);
+        }
+
+        #combo-label { font-size: 1rem; letter-spacing: 8px; color: #fff; margin-top: 5px; }
+
+        /* CAMERA INDICATOR */
+        #camera-status {
+            position: absolute; top: 20px; left: 50%; transform: translateX(-50%);
+            font-family: var(--font-title); font-size: 0.7rem; letter-spacing: 2px;
+            color: rgba(255,255,255,0.4);
+        }
+
+        /* OVERLAYS */
+        .full-overlay {
+            position: absolute; inset: 0;
+            background: radial-gradient(circle, rgba(15,10,5,0.9) 0%, #000 100%);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 200; pointer-events: auto;
+            transition: opacity 1s;
+        }
+
+        .title-card { text-align: center; }
+        .title-card h1 { 
+            font-family: var(--font-title); font-size: 5rem; letter-spacing: 15px; 
+            margin: 0; color: var(--gold); text-shadow: 0 0 30px rgba(212, 175, 55, 0.3);
+        }
+        .title-card p { font-style: italic; letter-spacing: 5px; color: #666; margin-top: -10px; }
+
+        .btn-myth {
+            background: none; border: 1px solid var(--gold); color: var(--gold);
+            padding: 18px 60px; font-family: var(--font-title); font-size: 1.1rem;
+            letter-spacing: 5px; margin-top: 50px; cursor: pointer; transition: 0.3s;
+            position: relative; overflow: hidden;
+        }
+        .btn-myth:hover { background: var(--gold); color: #000; box-shadow: 0 0 40px var(--gold); }
+
+        /* CINEMATIC ELEMENTS */
+        .cinematic-bars {
+            position: absolute; left: 0; width: 100%; height: 12%; background: #000; z-index: 150;
+            transition: transform 0.8s ease-in-out;
+        }
+        .cinematic-bars.top { top: 0; transform: translateY(-100%); }
+        .cinematic-bars.bottom { bottom: 0; transform: translateY(100%); }
+        body.cinematic .cinematic-bars.top { transform: translateY(0); }
+        body.cinematic .cinematic-bars.bottom { transform: translateY(0); }
+
+        #myth-prompt {
+            position: absolute; bottom: 20%; width: 100%; text-align: center;
+            font-size: 1.5rem; letter-spacing: 2px; color: #fff; text-shadow: 0 0 10px #000;
+        }
+
+        #controls-legend {
+            position: absolute; bottom: 40px; left: 40px;
+            font-size: 0.75rem; color: #888; background: var(--ui-bg);
+            padding: 15px; border-left: 3px solid var(--gold); line-height: 1.8;
+        }
+        .key-bind { color: #fff; border: 1px solid #444; padding: 2px 6px; border-radius: 4px; margin: 0 4px; font-weight: bold; }
+    </style>
+</head>
+<body class="cinematic">
+
+    <div id="ui-root">
+        <!-- HUD -->
+        <div id="hud" class="hidden">
+            <div id="camera-status">FREE CAMERA</div>
+            
+            <div class="player-vitals">
+                <div class="bar-container">
+                    <span class="bar-label">Vitality of the Ancestors</span>
+                    <div class="bar-bg"><div id="health-fill" class="bar-fill"></div></div>
+                </div>
+                <div class="bar-container">
+                    <span class="bar-label">Ancient Wrath</span>
+                    <div class="bar-bg"><div id="rage-fill" class="bar-fill"></div></div>
+                </div>
+            </div>
+
+            <div id="combat-info" class="hidden">
+                <div id="combo-num">0</div>
+                <div id="combo-label">STRIKES</div>
+            </div>
+
+            <div id="controls-legend">
+                <span class="key-bind">W A S D</span> Move | <span class="key-bind">SPACE</span> Dodge<br>
+                <span class="key-bind">SHIFT</span> Toggle Shift-Lock (Focus Mode)<br>
+                <span class="key-bind">MOUSE</span> Aim & Look | <span class="key-bind">LMB</span> Light | <span class="key-bind">RMB</span> Heavy<br>
+                <span class="key-bind">V</span> Unleash Wrath (When Full)
+            </div>
+        </div>
+
+        <!-- SCREENS -->
+        <div id="screen-start" class="full-overlay">
+            <div class="title-card">
+                <h1>ECLIPSE</h1>
+                <p>OF THE ANCIENTS</p>
+            </div>
+            <button id="btn-awaken" class="btn-myth">AWAKEN THE BLOOD</button>
+        </div>
+
+        <div id="screen-death" class="full-overlay hidden">
+            <h1 style="color: var(--blood); font-size: 6rem; letter-spacing: 20px;">FALTIER</h1>
+            <p style="color: #888; letter-spacing: 5px;">YOUR SOUL RETURNS TO THE ASHES</p>
+            <button onclick="location.reload()" class="btn-myth">RECLAIM DESTINY</button>
+        </div>
+
+        <!-- CINEMATICS -->
+        <div class="cinematic-bars top"></div>
+        <div class="cinematic-bars bottom"></div>
+        <div id="myth-prompt"></div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        /**
+         * ECLIPSE OF THE ANCIENTS - CORE ENGINE v2.0
+         * Mythology-Focused Action Engine with Orbit/Lock Camera
+         */
+
+        const CONFIG = {
+            CAM_SENSITIVITY: 0.002,
+            CAM_DIST_FREE: 8,
+            CAM_DIST_LOCK: 4,
+            CAM_HEIGHT_OFFSET: 1.8,
+            PLAYER_SPEED: 7,
+            DODGE_FORCE: 18,
+            MAX_HP: 100,
+            MAX_RAGE: 100,
+            REGEN_RAGE_HIT: 4
+        };
+
+        class GameEngine {
+            constructor() {
+                this.clock = new THREE.Clock();
+                this.scene = new THREE.Scene();
+                this.isPaused = true;
+                this.isCinematic = true;
+                this.entities = [];
+                
+                // State
+                this.combo = 0;
+                this.comboTimer = 0;
+                this.rageActive = false;
+                this.shiftLock = false;
+
+                this.setupRenderer();
+                this.setupLights();
+                this.setupEnvironment();
+                this.setupInput();
+                this.spawnPlayer();
+                
+                // Initialize Loop
+                window.addEventListener('resize', () => this.onResize());
+                this.loop();
+            }
+
+            setupRenderer() {
+                this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+                this.renderer.toneMappingExposure = 1.2;
+                document.body.appendChild(this.renderer.domElement);
+
+                this.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+                this.cameraEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+            }
+
+            setupLights() {
+                this.scene.background = new THREE.Color(0x020205);
+                this.scene.fog = new THREE.FogExp2(0x020205, 0.008);
+
+                const ambient = new THREE.AmbientLight(0x201510, 0.4);
+                this.scene.add(ambient);
+
+                const sun = new THREE.DirectionalLight(0xffd5a0, 1.5);
+                sun.position.set(50, 100, 50);
+                sun.castShadow = true;
+                sun.shadow.camera.left = -100;
+                sun.shadow.camera.right = 100;
+                sun.shadow.camera.top = 100;
+                sun.shadow.camera.bottom = -100;
+                sun.shadow.mapSize.set(4096, 4096);
+                this.scene.add(sun);
+                this.sun = sun;
+            }
+
+            setupEnvironment() {
+                // Ground
+                const groundMat = new THREE.MeshStandardMaterial({ 
+                    color: 0x111111, 
+                    roughness: 0.9, 
+                    metalness: 0.1 
+                });
+                const ground = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), groundMat);
+                ground.rotation.x = -Math.PI / 2;
+                ground.receiveShadow = true;
+                this.scene.add(ground);
+
+                // Ruins / Monoliths
+                for(let i=0; i<150; i++) {
+                    const h = 5 + Math.random() * 40;
+                    const monolith = new THREE.Mesh(
+                        new THREE.BoxGeometry(2 + Math.random()*4, h, 2 + Math.random()*4),
+                        new THREE.MeshStandardMaterial({ color: 0x1a1512, roughness: 1 })
+                    );
+                    monolith.position.set((Math.random()-0.5)*600, h/2 - 0.5, (Math.random()-0.5)*600);
+                    monolith.castShadow = true;
+                    monolith.receiveShadow = true;
+                    this.scene.add(monolith);
+                }
+            }
+
+            setupInput() {
+                this.keys = {};
+                this.mouseLocked = false;
+
+                window.addEventListener('keydown', e => {
+                    this.keys[e.code] = true;
+                    if(e.code === 'ShiftLeft' && !this.isPaused) this.toggleShiftLock();
+                    if(e.code === 'KeyV' && !this.isPaused) this.tryUnleashRage();
+                });
+                window.addEventListener('keyup', e => this.keys[e.code] = false);
+
+                window.addEventListener('mousedown', e => {
+                    if(this.isPaused) return;
+                    if(!this.mouseLocked) {
+                        document.body.requestPointerLock();
+                        return;
+                    }
+                    this.player.performAttack(e.button === 0 ? 'light' : 'heavy');
+                });
+
+                window.addEventListener('mousemove', e => {
+                    if(!this.mouseLocked || this.isPaused) return;
+                    
+                    // Mouse movement affects the camera euler angles
+                    this.cameraEuler.y -= e.movementX * CONFIG.CAM_SENSITIVITY;
+                    this.cameraEuler.x -= e.movementY * CONFIG.CAM_SENSITIVITY;
+                    
+                    // Limit vertical look
+                    this.cameraEuler.x = Math.max(-Math.PI/3, Math.min(Math.PI/3, this.cameraEuler.x));
+                });
+
+                document.addEventListener('pointerlockchange', () => {
+                    this.mouseLocked = document.pointerLockElement === document.body;
+                });
+
+                document.getElementById('btn-awaken').onclick = () => this.startGame();
+            }
+
+            toggleShiftLock() {
+                this.shiftLock = !this.shiftLock;
+                const status = document.getElementById('camera-status');
+                status.innerText = this.shiftLock ? "SHIFT LOCK: FOCUSED" : "FREE CAMERA";
+                status.style.color = this.shiftLock ? "var(--gold)" : "rgba(255,255,255,0.4)";
+                this.cameraShake(0.1);
+            }
+
+            async startGame() {
+                document.getElementById('screen-start').style.opacity = '0';
+                setTimeout(() => document.getElementById('screen-start').classList.add('hidden'), 1000);
+                
+                await this.narrative("The Ancient Eclipse has blinded the Gods.", 3000);
+                await this.narrative("Blood of the Titans, claim your revenge.", 3000);
+                
+                document.body.classList.remove('cinematic');
+                document.getElementById('hud').classList.remove('hidden');
+                this.isPaused = false;
+                this.isCinematic = false;
+                
+                document.body.requestPointerLock();
+                this.spawnWave();
+            }
+
+            async narrative(text, time) {
+                const el = document.getElementById('myth-prompt');
+                el.innerText = text;
+                return new Promise(r => setTimeout(() => { el.innerText = ""; r(); }, time));
+            }
+
+            spawnPlayer() {
+                this.player = new Player(this);
+                this.companion = new Companion(this);
+            }
+
+            spawnWave() {
+                for(let i=0; i<4; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const dist = 30 + Math.random() * 20;
+                    const pos = new THREE.Vector3(Math.cos(angle)*dist, 0, Math.sin(angle)*dist);
+                    this.entities.push(new Enemy(this, pos));
+                }
+            }
+
+            cameraShake(amt) {
+                this._shake = amt;
+            }
+
+            tryUnleashRage() {
+                if(this.player.rage >= CONFIG.MAX_RAGE && !this.rageActive) {
+                    this.rageActive = true;
+                    this.cameraShake(1.2);
+                    this.renderer.toneMappingExposure = 2.5;
+                    setTimeout(() => this.renderer.toneMappingExposure = 1.2, 500);
+                    document.getElementById('rage-fill').classList.add('charged');
+                }
+            }
+
+            handleHit() {
+                this.combo++;
+                this.comboTimer = 4.0;
+                this.player.addRage(CONFIG.REGEN_RAGE_HIT);
+                
+                const cInfo = document.getElementById('combat-info');
+                cInfo.classList.remove('hidden');
+                document.getElementById('combo-num').innerText = this.combo;
+                
+                this.cameraShake(0.2);
+            }
+
+            update(dt) {
+                if(this.isPaused) return;
+
+                // Update Entities
+                this.player.update(dt);
+                this.companion.update(dt, this.player);
+
+                for(let i=this.entities.length-1; i>=0; i--) {
+                    const e = this.entities[i];
+                    e.update(dt);
+                    if(e.isDead) {
+                        this.scene.remove(e.mesh);
+                        this.entities.splice(i, 1);
+                    }
+                }
+
+                if(this.entities.filter(e => e instanceof Enemy).length < 2) {
+                    this.spawnWave();
+                }
+
+                // Combo Decay
+                if(this.comboTimer > 0) {
+                    this.comboTimer -= dt;
+                    if(this.comboTimer <= 0) {
+                        this.combo = 0;
+                        document.getElementById('combat-info').classList.add('hidden');
+                    }
+                }
+
+                // Rage Decay
+                if(this.rageActive) {
+                    this.player.rage -= dt * 15;
+                    this.player.updateUI();
+                    if(this.player.rage <= 0) {
+                        this.rageActive = false;
+                        document.getElementById('rage-fill').classList.remove('charged');
+                    }
+                }
+
+                this.updateCamera(dt);
+            }
+
+            updateCamera(dt) {
+                // Calculate target position based on player and rotation
+                const dist = this.shiftLock ? CONFIG.CAM_DIST_LOCK : CONFIG.CAM_DIST_FREE;
+                const pivot = this.player.mesh.position.clone().add(new THREE.Vector3(0, CONFIG.CAM_HEIGHT_OFFSET, 0));
+                
+                // Offset if in shift lock (over the shoulder)
+                if(this.shiftLock) {
+                    const right = new THREE.Vector3(1.2, 0, 0).applyQuaternion(new THREE.Quaternion().setFromEuler(this.cameraEuler));
+                    pivot.add(right);
+                }
+
+                const offset = new THREE.Vector3(0, 0, dist).applyQuaternion(new THREE.Quaternion().setFromEuler(this.cameraEuler));
+                const targetCamPos = pivot.clone().add(offset);
+
+                // Smoothly lerp camera position
+                this.camera.position.lerp(targetCamPos, dt * 10);
+                
+                // Camera always looks at the pivot
+                this.camera.lookAt(pivot);
+
+                // Apply Shake
+                if(this._shake > 0) {
+                    this.camera.position.x += (Math.random()-0.5) * this._shake;
+                    this.camera.position.y += (Math.random()-0.5) * this._shake;
+                    this._shake *= 0.9;
+                }
+            }
+
+            loop() {
+                requestAnimationFrame(() => this.loop());
+                const dt = Math.min(this.clock.getDelta(), 0.1);
+                this.update(dt);
+                this.renderer.render(this.scene, this.camera);
+            }
+
+            onResize() {
+                this.camera.aspect = window.innerWidth / window.innerHeight;
+                this.camera.updateProjectionMatrix();
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+            }
+        }
+
+        class Player {
+            constructor(engine) {
+                this.engine = engine;
+                this.hp = CONFIG.MAX_HP;
+                this.rage = 0;
+                this.state = 'idle';
+                this.velocity = new THREE.Vector3();
+                
+                this.mesh = new THREE.Group();
+                this.createModel();
+                this.engine.scene.add(this.mesh);
+                
+                this.attackCooldown = 0;
+            }
+
+            createModel() {
+                // Body
+                const torso = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.8, 1.8, 0.5),
+                    new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.5 })
+                );
+                torso.position.y = 0.9;
+                torso.castShadow = true;
+                this.mesh.add(torso);
+
+                // Ancient Blades
+                this.blades = [];
+                const bladeMat = new THREE.MeshStandardMaterial({ 
+                    color: 0x222222, 
+                    emissive: 0x8a0303, 
+                    emissiveIntensity: 0 
+                });
+                for(let i=0; i<2; i++) {
+                    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.05), bladeMat.clone());
+                    blade.position.set(i===0 ? -0.6 : 0.6, 1.2, 0.4);
+                    this.mesh.add(blade);
+                    this.blades.push(blade);
+                }
+            }
+
+            update(dt) {
+                if(this.state === 'dead') return;
+
+                this.handleMovement(dt);
+                this.animateBlades(dt);
+                
+                if(this.attackCooldown > 0) this.attackCooldown -= dt;
+            }
+
+            handleMovement(dt) {
+                const move = new THREE.Vector3();
+                if(this.engine.keys['KeyW']) move.z -= 1;
+                if(this.engine.keys['KeyS']) move.z += 1;
+                if(this.engine.keys['KeyA']) move.x -= 1;
+                if(this.engine.keys['KeyD']) move.x += 1;
+
+                if(move.length() > 0) {
+                    move.normalize();
+                    
+                    // Rotate movement relative to camera Y-axis
+                    const camY = this.engine.cameraEuler.y;
+                    const rotatedMove = move.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), camY);
+                    
+                    const speed = (this.state === 'attacking') ? 2 : CONFIG.PLAYER_SPEED;
+                    this.mesh.position.add(rotatedMove.multiplyScalar(speed * dt));
+
+                    // Orientation
+                    if(this.engine.shiftLock) {
+                        // In Shift Lock, player always faces same direction as camera horizontal
+                        this.mesh.rotation.y = THREE.MathUtils.lerp(this.mesh.rotation.y, camY, dt * 15);
+                    } else {
+                        // In Free Cam, player faces direction of movement
+                        const targetRot = Math.atan2(rotatedMove.x, rotatedMove.z);
+                        this.mesh.rotation.y = THREE.MathUtils.lerp(this.mesh.rotation.y, targetRot, dt * 10);
+                    }
+                } else if(this.engine.shiftLock) {
+                    // Still face camera direction when standing still in Shift Lock
+                    this.mesh.rotation.y = THREE.MathUtils.lerp(this.mesh.rotation.y, this.engine.cameraEuler.y, dt * 15);
+                }
+            }
+
+            animateBlades(dt) {
+                this.blades.forEach((b, i) => {
+                    const targetIntensity = this.engine.rageActive ? 10 : (this.state === 'attacking' ? 4 : 0);
+                    b.material.emissiveIntensity = THREE.MathUtils.lerp(b.material.emissiveIntensity, targetIntensity, dt * 10);
+                    
+                    if(this.state === 'attacking') {
+                        b.rotation.x += dt * 30;
+                        b.position.z = 1.5;
+                        b.position.y = 1.2 + Math.sin(Date.now() * 0.01) * 0.2;
+                    } else {
+                        b.rotation.x = THREE.MathUtils.lerp(b.rotation.x, 0, dt * 8);
+                        b.position.z = THREE.MathUtils.lerp(b.position.z, 0.4, dt * 8);
+                        b.position.y = THREE.MathUtils.lerp(b.position.y, 1.2, dt * 8);
+                    }
+                });
+            }
+
+            performAttack(type) {
+                if(this.attackCooldown > 0) return;
+                
+                this.state = 'attacking';
+                this.attackCooldown = 0.4;
+                
+                const range = this.engine.rageActive ? 10 : 6;
+                let hitCount = 0;
+                
+                this.engine.entities.forEach(e => {
+                    if(e instanceof Enemy) {
+                        const dist = e.mesh.position.distanceTo(this.mesh.position);
+                        if(dist < range) {
+                            e.takeDamage(this.engine.rageActive ? 60 : 25);
+                            hitCount++;
+                        }
+                    }
+                });
+
+                if(hitCount > 0) this.engine.handleHit();
+                
+                setTimeout(() => { if(this.state !== 'dead') this.state = 'idle'; }, 400);
+            }
+
+            addRage(amt) {
+                this.rage = Math.min(CONFIG.MAX_RAGE, this.rage + amt);
+                this.updateUI();
+            }
+
+            takeDamage(amt) {
+                this.hp -= amt;
+                this.updateUI();
+                this.engine.cameraShake(0.6);
+                if(this.hp <= 0) this.die();
+            }
+
+            updateUI() {
+                document.getElementById('health-fill').style.width = (this.hp / CONFIG.MAX_HP * 100) + "%";
+                document.getElementById('rage-fill').style.width = (this.rage / CONFIG.MAX_RAGE * 100) + "%";
+            }
+
+            die() {
+                this.state = 'dead';
+                this.engine.isPaused = true;
+                document.getElementById('screen-death').classList.remove('hidden');
+                document.exitPointerLock();
+            }
+        }
+
+        class Enemy {
+            constructor(engine, pos) {
+                this.engine = engine;
+                this.hp = 80;
+                this.isDead = false;
+                this.type = 'Shadow';
+                
+                this.mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.2, 2.4, 0.8),
+                    new THREE.MeshStandardMaterial({ color: 0x300505, roughness: 0.4, metalness: 0.8 })
+                );
+                this.mesh.position.copy(pos).add(new THREE.Vector3(0, 1.2, 0));
+                this.mesh.castShadow = true;
+                this.engine.scene.add(this.mesh);
+                
+                this.atkTimer = Math.random() * 2;
+            }
+
+            update(dt) {
+                if(this.isDead) return;
+                
+                const pPos = this.engine.player.mesh.position;
+                const dist = this.mesh.position.distanceTo(pPos);
+                
+                if(dist < 50 && dist > 2.5) {
+                    const dir = pPos.clone().sub(this.mesh.position).normalize();
+                    this.mesh.position.add(dir.multiplyScalar(4.5 * dt));
+                    this.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+                } else if(dist <= 2.5) {
+                    this.atkTimer -= dt;
+                    if(this.atkTimer <= 0) {
+                        this.engine.player.takeDamage(15);
+                        this.atkTimer = 1.5 + Math.random();
+                    }
+                }
+            }
+
+            takeDamage(amt) {
+                this.hp -= amt;
+                this.mesh.material.emissive.setHex(0xff0000);
+                setTimeout(() => { if(!this.isDead) this.mesh.material.emissive.setHex(0x000000); }, 100);
+                
+                if(this.hp <= 0) {
+                    this.isDead = true;
+                }
+            }
+        }
+
+        class Companion {
+            constructor(engine) {
+                this.engine = engine;
+                this.mesh = new THREE.Group();
+                const sphere = new THREE.Mesh(
+                    new THREE.IcosahedronGeometry(0.3, 2),
+                    new THREE.MeshBasicMaterial({ color: 0x00ffff })
+                );
+                this.mesh.add(sphere);
+                
+                this.light = new THREE.PointLight(0x00ffff, 2, 25);
+                this.mesh.add(this.light);
+                
+                this.engine.scene.add(this.mesh);
+                this.offset = new THREE.Vector3(-1.5, 3, -1);
+            }
+
+            update(dt, player) {
+                const targetPos = player.mesh.position.clone().add(this.offset);
+                this.mesh.position.lerp(targetPos, dt * 2.5);
+                this.mesh.rotation.y += dt * 2;
+                this.mesh.position.y += Math.sin(Date.now() * 0.002) * 0.01;
+            }
+        }
+
+        // ENTRY
+        window.onload = () => {
+            const game = new GameEngine();
+        };
+    </script>
+</body>
+</html>
